@@ -1,15 +1,20 @@
 import 'package:flutter/material.dart';
-import '../services/card_service.dart';
+
 import '../models/card_model.dart';
+import '../services/card_service.dart';
+import '../theme/app_colors.dart';
+import '../widgets/credit_card_preview.dart';
+import '../widgets/custom_button.dart';
+import '../widgets/custom_textfield.dart';
 import 'payment_screen.dart';
 
 class CardFormScreen extends StatefulWidget {
   final double total;
 
-  const CardFormScreen({Key? key, required this.total}) : super(key: key);
+  const CardFormScreen({super.key, required this.total});
 
   @override
-  _CardFormScreenState createState() => _CardFormScreenState();
+  State<CardFormScreen> createState() => _CardFormScreenState();
 }
 
 class _CardFormScreenState extends State<CardFormScreen> {
@@ -19,6 +24,7 @@ class _CardFormScreenState extends State<CardFormScreen> {
   final expiryController = TextEditingController();
   final cvvController = TextEditingController();
   final holderController = TextEditingController();
+  bool saveCard = true;
 
   @override
   void initState() {
@@ -35,26 +41,23 @@ class _CardFormScreenState extends State<CardFormScreen> {
     super.dispose();
   }
 
-  void loadCard() async {
+  Future<void> loadCard() async {
     final card = await cardService.getCard();
-    if (card != null) {
-      numberController.text = card.cardNumber;
-      expiryController.text = card.expiryDate;
-      cvvController.text = card.cvv;
-      holderController.text = card.cardHolder;
-    }
+    if (!mounted || card == null) return;
+    numberController.text = card.cardNumber;
+    expiryController.text = card.expiryDate;
+    cvvController.text = card.cvv;
+    holderController.text = card.cardHolder;
   }
 
   Future<void> saveAndContinue() async {
-
     if (numberController.text.isEmpty ||
         expiryController.text.isEmpty ||
         cvvController.text.isEmpty ||
         holderController.text.isEmpty) {
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Completa todos los campos")),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text("Complete all card fields")));
       return;
     }
 
@@ -65,81 +68,193 @@ class _CardFormScreenState extends State<CardFormScreen> {
       cardHolder: holderController.text,
     );
 
-    await cardService.insertCard(card);
+    if (saveCard) {
+      await cardService.insertCard(card);
+    } else {
+      await cardService.deleteCard();
+    }
 
-    // 👇 ESPERAMOS resultado del Payment
+    if (!mounted) return;
     final result = await Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (_) => PaymentScreen(total: widget.total),
-      ),
+      MaterialPageRoute(builder: (_) => PaymentScreen(total: widget.total)),
     );
 
-    // 👇 Si el pago fue exitoso, regresamos true a Products
-    if (result == true) {
+    if (result == true && mounted) {
       Navigator.pop(context, true);
     }
-  }
-
-  void deleteCard() async {
-    await cardService.deleteCard();
-
-    numberController.clear();
-    expiryController.clear();
-    cvvController.clear();
-    holderController.clear();
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text("Tarjeta eliminada")),
-    );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text("Card Form")),
-      body: Padding(
-        padding: const EdgeInsets.all(16),
-        child: SingleChildScrollView(
+      appBar: AppBar(title: const Text("Payment data")),
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
           child: Column(
             children: [
-
-              TextField(
-                controller: numberController,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: "Card Number"),
+              Expanded(
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        "Total price",
+                        style: TextStyle(
+                          color: AppColors.textMuted,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        "\$${widget.total.toStringAsFixed(2)}",
+                        style: const TextStyle(
+                          color: AppColors.primary,
+                          fontSize: 48,
+                          fontWeight: FontWeight.w700,
+                          height: 1,
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      const Text(
+                        "Payment Method",
+                        style: TextStyle(
+                          color: AppColors.textPrimary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      const _PaymentMethods(),
+                      const SizedBox(height: 16),
+                      CustomTextField(
+                        label: "Card number",
+                        hintText: "**** **** **** ****",
+                        controller: numberController,
+                        keyboardType: TextInputType.number,
+                        prefix: const MastercardLogo(size: 18),
+                      ),
+                      const SizedBox(height: 14),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: CustomTextField(
+                              label: "Valid until",
+                              hintText: "Month / Year",
+                              controller: expiryController,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: CustomTextField(
+                              label: "CVV",
+                              hintText: "***",
+                              controller: cvvController,
+                              obscureText: true,
+                              keyboardType: TextInputType.number,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      CustomTextField(
+                        label: "Card holder",
+                        hintText: "Your name and surname",
+                        controller: holderController,
+                      ),
+                      const SizedBox(height: 16),
+                      Row(
+                        children: [
+                          const Expanded(
+                            child: Text(
+                              "Save card data for future payments",
+                              style: TextStyle(
+                                color: AppColors.textPrimary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          Switch(
+                            value: saveCard,
+                            onChanged: (value) {
+                              setState(() => saveCard = value);
+                            },
+                            activeThumbColor: AppColors.primary,
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
               ),
-
-              TextField(
-                controller: expiryController,
-                decoration: const InputDecoration(labelText: "Expiry Date"),
-              ),
-
-              TextField(
-                controller: cvvController,
-                keyboardType: TextInputType.number,
-                obscureText: true,
-                decoration: const InputDecoration(labelText: "CVV"),
-              ),
-
-              TextField(
-                controller: holderController,
-                decoration: const InputDecoration(labelText: "Card Holder"),
-              ),
-
-              const SizedBox(height: 20),
-
-              ElevatedButton(
+              const SizedBox(height: 8),
+              CustomButton(
+                text: "Proceed to confirm",
                 onPressed: saveAndContinue,
-                child: const Text("Guardar y continuar"),
-              ),
-
-              TextButton(
-                onPressed: deleteCard,
-                child: const Text("Borrar tarjeta"),
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PaymentMethods extends StatelessWidget {
+  const _PaymentMethods();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Row(
+      children: [
+        _PaymentChip(text: "PayPal"),
+        SizedBox(width: 8),
+        _PaymentChip(text: "Credit", selected: true),
+        SizedBox(width: 8),
+        _PaymentChip(text: "Wallet"),
+      ],
+    );
+  }
+}
+
+class _PaymentChip extends StatelessWidget {
+  final String text;
+  final bool selected;
+
+  const _PaymentChip({required this.text, this.selected = false});
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Container(
+        height: 40,
+        decoration: BoxDecoration(
+          color: selected ? AppColors.primary : AppColors.chipBackground,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(
+              text,
+              style: TextStyle(
+                color: selected ? Colors.white : const Color(0xFF8DA0E3),
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(width: 6),
+            Container(
+              width: 18,
+              height: 18,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: selected ? Colors.white : const Color(0xFF9CB0EE),
+                ),
+              ),
+              child: const Icon(Icons.check, size: 12, color: Colors.white),
+            ),
+          ],
         ),
       ),
     );
