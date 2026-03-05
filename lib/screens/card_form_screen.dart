@@ -70,8 +70,6 @@ class _CardFormScreenState extends State<CardFormScreen> {
 
     if (saveCard) {
       await cardService.insertCard(card);
-    } else {
-      await cardService.deleteCard();
     }
 
     if (!mounted) return;
